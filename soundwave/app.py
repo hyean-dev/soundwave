@@ -19,6 +19,18 @@ def _server_name():
     return f"{APP_NAME}-{user}"
 
 
+def _fix_alternate_rows(app):
+    """윈도우 다크 모드 팔레트는 '번갈아 줄' 색을 강조색(진한 파랑)으로 줘서 줄무늬가 요란함 →
+    바탕색보다 아주 조금만 밝거나 어둡게 맞춘다."""
+    from PySide6.QtGui import QPalette
+    pal = app.palette()
+    base = pal.color(QPalette.Base)
+    alt = base.lighter(130) if base.lightness() < 128 else base.darker(104)
+    for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+        pal.setColor(group, QPalette.AlternateBase, alt)
+    app.setPalette(pal)
+
+
 def selftest(out_path):
     """빌드 검증용: 묶인 라이브러리가 모두 불러와지고 실제로 디코딩되는지 확인."""
     import math
@@ -82,6 +94,11 @@ def main():
     # 윈도우 11 기본 테마는 표의 칸마다 둥근 선택 상자를 따로 그려 줄이 끊겨 보임 →
     # Fusion(다크 모드 따라감)으로 통일해 선택 줄을 한 덩어리로
     app.setStyle("Fusion")
+    _fix_alternate_rows(app)
+    try:
+        app.styleHints().colorSchemeChanged.connect(lambda *_: _fix_alternate_rows(app))
+    except AttributeError:
+        pass
 
     name = _server_name()
     sock = QLocalSocket()
