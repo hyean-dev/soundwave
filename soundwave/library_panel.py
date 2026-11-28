@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit,
                                QMenu, QPushButton, QSizePolicy, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
@@ -191,16 +191,46 @@ class LibraryPanel(QWidget):
         m.exec(self.tree.viewport().mapToGlobal(pos))
 
 
+class ArtLabel(QWidget):
+    """앨범 커버: 그릴 때마다 지금 칸 크기에 맞춰 줄이므로 창을 줄여도 넘치지 않는다."""
+
+    def __init__(self):
+        super().__init__()
+        self.pix = None
+        self.setMinimumSize(60, 60)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+
+    def set_pixmap(self, pm):
+        self.pix = pm
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        r = self.rect()
+        p.fillRect(r, self.palette().base())
+        p.setPen(self.palette().mid().color())
+        p.drawRect(r.adjusted(0, 0, -1, -1))
+        inner = r.adjusted(4, 4, -4, -4)
+        if self.pix is None or self.pix.isNull():
+            f = self.font()
+            f.setPointSize(max(12, min(40, inner.height() // 3)))
+            p.setFont(f)
+            p.setPen(self.palette().text().color())
+            p.drawText(inner, Qt.AlignCenter, "♪")
+            return
+        sz = self.pix.size().scaled(inner.size(), Qt.KeepAspectRatio)
+        x = inner.x() + (inner.width() - sz.width()) // 2
+        y = inner.y() + (inner.height() - sz.height()) // 2
+        p.drawPixmap(x, y, sz.width(), sz.height(), self.pix)
+
+
 class NowPlayingPanel(QWidget):
     def __init__(self):
         super().__init__()
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 6, 0, 0)
-        self.art = QLabel()
-        self.art.setAlignment(Qt.AlignCenter)
-        self.art.setMinimumHeight(120)
-        self.art.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-        self.art.setStyleSheet("background: palette(base); border: 1px solid palette(mid);")
+        self.art = ArtLabel()
         v.addWidget(self.art, 1)
         self.title = QLabel("")
         f = self.title.font()
@@ -213,7 +243,6 @@ class NowPlayingPanel(QWidget):
         self.sub.setStyleSheet("color: gray;")
         v.addWidget(self.title)
         v.addWidget(self.sub)
-        self._pix = None
         self.set_track(None, None)
 
     def set_track(self, t, cover: bytes | None):
@@ -224,26 +253,11 @@ class NowPlayingPanel(QWidget):
             self.title.setText(t.title)
             parts = [t.display_artist, t.album, (t.date or "")[:4]]
             self.sub.setText(" · ".join(p for p in parts if p))
-        self._pix = None
+        pm = None
         if cover:
             pm = QPixmap()
-            if pm.loadFromData(cover):
-                self._pix = pm
-        self._update_art()
-
-    def _update_art(self):
-        if self._pix is None:
-            self.art.setPixmap(QPixmap())
-            self.art.setText("♪")
-            f = self.art.font()
-            f.setPointSize(40)
-            self.art.setFont(f)
-            return
-        self.art.setText("")
-        s = self.art.size()
-        side = min(s.width(), s.height())
-        self.art.setPixmap(self._pix.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._update_art()
+            if not pm.loadFromData(cover):
+                pm = None
+            elif max(pm.width(), pm.height()) > 1200:      # 큰 원본은 미리 줄여 둠
+                pm = pm.scaled(1200, 1200, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.art.set_pixmap(pm)

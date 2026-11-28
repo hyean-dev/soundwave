@@ -13,8 +13,8 @@ foobar2000 스타일의 윈도우 음악 플레이어. Wave PDF의 짝.
 ## 업데이트 (자동)
 
 1. 코드를 고치고 `soundwave/config.py`의 `APP_VERSION`을 올리고 `CHANGELOG.md` 맨 위에 절을 추가
-2. 커밋 후 `v버전` 태그를 올림 (`git tag v1.2.0 && git push origin main v1.2.0`)
-3. GitHub Actions가 윈도우에서 exe를 빌드하고 자체 시험(`--selftest`)을 통과하면 릴리스에 `soundwave-win64.zip`을 올림 (약 5~10분)
+2. main에 커밋·푸시 (태그는 필요 없음)
+3. GitHub Actions가 "그 버전의 릴리스가 아직 없으면" 윈도우에서 exe를 빌드하고, 자체 시험(`--selftest`)을 통과하면 `v버전` 릴리스에 `soundwave-win64.zip`을 올림 (약 5~10분). 버전을 안 올린 커밋은 빌드하지 않음
 4. 앱은 켤 때(그리고 6시간마다) 새 릴리스를 확인해 받아 두고, **종료하거나 다음에 켤 때** 적용
    - 바로 적용: 도움말 › 업데이트 적용하고 다시 시작
    - 끄기: 환경설정 › 일반 › 자동 업데이트
