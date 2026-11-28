@@ -79,6 +79,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
+    # 윈도우 11 기본 테마는 표의 칸마다 둥근 선택 상자를 따로 그려 줄이 끊겨 보임 →
+    # Fusion(다크 모드 따라감)으로 통일해 선택 줄을 한 덩어리로
+    app.setStyle("Fusion")
 
     name = _server_name()
     sock = QLocalSocket()

@@ -269,6 +269,11 @@ class PlaylistView(QTableView):
         h.setStretchLastSection(False)
         h.setSectionResizeMode(QHeaderView.Interactive)
         self.doubleClicked.connect(self._activate)
+        self.setStyleSheet(
+            "QTableView { outline: 0; }"
+            "QTableView::item { border: none; padding: 0 4px; }"
+            "QTableView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+        )
 
     def default_widths(self):
         widths = {"playing": 46, "tracknumber": 34, "artist": 170, "title": 260, "album": 200,
