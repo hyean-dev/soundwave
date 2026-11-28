@@ -46,7 +46,7 @@ def selftest(out_path):
         import numpy
         import sounddevice as sd
         import PySide6.QtWidgets  # noqa: F401
-        from . import audio, mainwindow, updater  # noqa: F401
+        from . import audio, mainwindow, updater, winassoc  # noqa: F401
         from .config import APP_VERSION
         lines.append(f"version {APP_VERSION}")
         lines.append(f"av {av.__version__} / numpy {numpy.__version__} / mutagen {mutagen.version_string}")
@@ -68,6 +68,13 @@ def selftest(out_path):
         if n != 44100:
             raise RuntimeError(f"decode frames {n}")
         lines.append("decode ok")
+        if winassoc.available():
+            if not winassoc.register():
+                raise RuntimeError("file association register failed")
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\RegisteredApplications") as k:
+                winreg.QueryValueEx(k, "soundwave")
+            lines.append("file association ok")
         lines.append("OK")
     except Exception:
         lines.append("FAIL")
@@ -141,7 +148,7 @@ def main():
             files = [p for p in paths if p != "--show"]
             win.show_window()
             if files:
-                win.load_paths(files, play=True)
+                win.open_from_shell(files)
 
         c.readyRead.connect(read)
         if c.bytesAvailable():
@@ -149,7 +156,9 @@ def main():
 
     server.newConnection.connect(on_conn)
     if args:
-        win.load_paths(args, play=True)
+        win.open_from_shell(args)
+    from . import winassoc
+    winassoc.register()          # 기본 앱 목록·'연결 프로그램'에 나오게 (내 계정에만, 매번 경로 갱신)
     rc = app.exec()
     server.close()
     return rc

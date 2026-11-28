@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "soundwave"
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 GITHUB_REPO = "hyean-dev/soundwave"
 OLD_APP_NAME = "soundbox"
 

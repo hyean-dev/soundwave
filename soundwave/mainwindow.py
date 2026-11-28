@@ -24,7 +24,7 @@ from .library_panel import LibraryPanel, NowPlayingPanel
 from .playlist import (COL_INDEX, COLUMNS, Playlist, PlaylistFilter, PlaylistModel, PlaylistView,
                        index_of)
 from .tags import Track, TagError, fmt_time, get_cover, read_track, write_tags
-from . import updater
+from . import updater, winassoc
 
 ORDER_KEYS = [k for k, _ in ORDERS]
 
@@ -89,6 +89,9 @@ class MainWindow(QMainWindow):
         self.timer.timeout.connect(self._tick)
         self.timer.start()
 
+        self._shell_paths = []
+        self._shell_timer = QTimer(self, singleShot=True, interval=400)
+        self._shell_timer.timeout.connect(self._flush_shell_paths)
         self._pending_update = None
         self._restart_after_update = False
         self._checker = None
@@ -316,6 +319,7 @@ class MainWindow(QMainWindow):
         m.addAction("음악 폴더 설정…", lambda: self.open_preferences(tab=2))
         m = mb.addMenu("도구(&T)")
         m.addAction(a["preferences"])
+        m.addAction("기본 음악 앱으로 설정…", self.set_as_default_app)
         m = mb.addMenu("도움말(&H)")
         m.addAction(a["shortcuts_help"])
         m.addSeparator()
@@ -1297,6 +1301,36 @@ class MainWindow(QMainWindow):
         self._quitting = True
         self.close()
         QApplication.quit()
+
+    # ================= 탐색기에서 연 파일 / 기본 앱 =================
+    def open_from_shell(self, paths):
+        """탐색기에서 여러 파일을 한꺼번에 열면 파일마다 따로 들어오므로 잠깐 모았다가 한 번에 넣는다."""
+        self._shell_paths.extend(paths)
+        self._shell_timer.start()
+
+    def _flush_shell_paths(self):
+        paths, self._shell_paths = self._shell_paths, []
+        seen, uniq = set(), []
+        for p in paths:
+            if p not in seen:
+                seen.add(p)
+                uniq.append(p)
+        if uniq:
+            self.load_paths(uniq, play=True)
+
+    def set_as_default_app(self):
+        if not winassoc.available():
+            QMessageBox.information(self, "기본 앱", "설치판(soundwave.exe)에서만 설정할 수 있어.")
+            return
+        if not winassoc.register():
+            QMessageBox.warning(self, "기본 앱", "파일 연결 정보를 등록하지 못했어.")
+            return
+        QMessageBox.information(
+            self, "기본 음악 앱으로 설정",
+            "윈도우는 프로그램이 스스로 기본 앱이 되는 걸 막아 둬서, 마지막 선택은 직접 해야 해.\n\n"
+            "곧 열리는 설정 화면에서 맨 위 '기본값으로 설정'을 누르면 MP3·FLAC 등이 한 번에 soundwave로 바뀌어.\n"
+            "(그 버튼이 없으면 형식별로 눌러서 soundwave를 고르면 돼)")
+        winassoc.open_default_apps_settings()
 
     # ================= 자동 업데이트 =================
     def check_updates(self, silent=True):
