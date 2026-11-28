@@ -4,7 +4,7 @@ import random
 
 from PySide6.QtCore import (QAbstractTableModel, QMimeData, QModelIndex, QSortFilterProxyModel,
                             Qt, Signal)
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QDragLeaveEvent, QFont
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from .tags import Track, fmt_time, parse_int
@@ -127,10 +127,10 @@ class PlaylistModel(QAbstractTableModel):
         return None
 
     def flags(self, index):
-        f = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled
+        # 곡 칸 자체에는 놓을 수 없게 해서 "칸 네모" 대신 줄 사이 선으로 놓을 위치를 보여 준다
         if not index.isValid():
             return Qt.ItemIsDropEnabled
-        return f | Qt.ItemIsDropEnabled
+        return Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled
 
     # 끌어 놓기
     def supportedDropActions(self):
@@ -366,7 +366,23 @@ class PlaylistView(QTableView):
             r += 1
         return r
 
+    def _clear_drop_indicator(self):
+        # 기본 dropEvent를 건너뛰므로 놓기 표시·자동 스크롤을 직접 정리 (안 하면 흔적이 남음)
+        QTableView.dragLeaveEvent(self, QDragLeaveEvent())
+        self.setState(QAbstractItemView.NoState)
+        self.viewport().update()
+
+    def dragLeaveEvent(self, e):
+        super().dragLeaveEvent(e)
+        self.viewport().update()
+
     def dropEvent(self, e):
+        try:
+            self._drop(e)
+        finally:
+            self._clear_drop_indicator()
+
+    def _drop(self, e):
         md = e.mimeData()
         proxy = self.model()
         model = proxy.sourceModel()
