@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QInputDialog,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QSlider,
                                QSplitter, QStyle, QSystemTrayIcon, QTabWidget, QToolBar,
                                QVBoxLayout, QWidget)
@@ -21,6 +21,7 @@ from .dialogs import SettingsDialog, ShortcutsDialog, TagEditorDialog
 from .hotkeys import ACTIONS, GlobalHotkeys, global_shortcut, local_shortcut
 from .library import LibraryDB, LibraryScanner, TrackLoader
 from .library_panel import LibraryPanel, NowPlayingPanel
+from .lyrics import LyricsPanel
 from .playlist import (COL_INDEX, COLUMNS, Playlist, PlaylistFilter, PlaylistModel, PlaylistView,
                        index_of)
 from .tags import Track, TagError, fmt_time, get_cover, read_track, write_tags
@@ -147,6 +148,17 @@ class MainWindow(QMainWindow):
         self.vol.valueChanged.connect(self._volume_changed)
         tb.addWidget(self.vol)
         self._volume_changed(self.vol.value())
+        spacer = QWidget()
+        spacer.setFixedWidth(8)
+        tb.addWidget(spacer)
+        self.lyrics_btn = QAction("가사", self)
+        self.lyrics_btn.setToolTip("가사 창 (Ctrl+Shift+L)")
+        self.lyrics_btn.setCheckable(True)
+        tb.addAction(self.lyrics_btn)
+        self.update_btn = QAction("업데이트 확인", self)
+        self.update_btn.setToolTip("새 버전 확인")
+        self.update_btn.triggered.connect(self._update_button)
+        tb.addAction(self.update_btn)
 
         # 가운데
         self.splitter = QSplitter(Qt.Horizontal)
@@ -197,6 +209,15 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(1, 3)
         self.splitter.setSizes([300, 980])
         self.setCentralWidget(self.splitter)
+        self.lyrics = LyricsPanel(self.s)
+        self.lyrics.seekRequested.connect(lambda t: self.engine.seek(t) if self.playing_track is not None else None)
+        self.lyrics_dock = QDockWidget("가사", self)
+        self.lyrics_dock.setObjectName("lyrics_dock")
+        self.lyrics_dock.setWidget(self.lyrics)
+        self.lyrics_dock.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.lyrics_dock)
+        self.lyrics_dock.hide()
+        self.lyrics_dock.visibilityChanged.connect(self._lyrics_visibility)
         self.left.setVisible(self.s["show_library"])
 
         sb = self.statusBar()
@@ -224,6 +245,7 @@ class MainWindow(QMainWindow):
             "find": self.focus_filter, "find_library": self.focus_library_search,
             "properties": self.edit_selected_tags, "remove": self.remove_selected, "crop": self.crop_selected,
             "toggle_library": self.toggle_library, "rescan": self.rescan_library,
+            "toggle_lyrics": self.toggle_lyrics,
             "always_on_top": self.toggle_on_top, "preferences": self.open_preferences,
             "shortcuts_help": lambda: ShortcutsDialog(self.s, self).exec(),
         }
@@ -234,12 +256,13 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda checked=False, f=handlers[aid]: f())
             self.addAction(a)
             self.acts[aid] = a
-        for aid in ("stop_after", "toggle_library", "always_on_top"):
+        for aid in ("stop_after", "toggle_library", "always_on_top", "toggle_lyrics"):
             self.acts[aid].setCheckable(True)
         self.acts["toggle_library"].setChecked(self.s["show_library"])
         self.acts["always_on_top"].setChecked(self.s["always_on_top"])
         for aid, a in self.btn_actions.items():
             a.triggered.connect(lambda checked=False, f=handlers[aid]: f())
+        self.lyrics_btn.triggered.connect(lambda checked=False: self.toggle_lyrics())
         # 숫자 키: 곡의 n0% 지점
         self._num_shortcuts = []
         for n in range(10):
@@ -283,7 +306,7 @@ class MainWindow(QMainWindow):
         m.addAction("중복 곡 제거", self.remove_duplicates)
         m.addAction("없는 파일 제거", self.remove_dead)
         m = mb.addMenu("보기(&V)")
-        for k in ("toggle_library", "always_on_top", "goto_playing", "next_playlist", "prev_playlist"):
+        for k in ("toggle_library", "toggle_lyrics", "always_on_top", "goto_playing", "next_playlist", "prev_playlist"):
             m.addAction(a[k])
         m = mb.addMenu("재생(&P)")
         for k in ("play_pause", "stop", "prev", "next", "random_track", "seek_fwd", "seek_back"):
@@ -818,12 +841,15 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(QByteArray.fromBase64(self.s["window_geometry"].encode()))
         if self.s.get("splitter_state"):
             self.splitter.restoreState(QByteArray.fromBase64(self.s["splitter_state"].encode()))
+        if self.s.get("main_state"):
+            self.restoreState(QByteArray.fromBase64(self.s["main_state"].encode()))
         if self.s["always_on_top"]:
             self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
 
     def _save_state(self):
         self.s["window_geometry"] = bytes(self.saveGeometry().toBase64()).decode()
         self.s["splitter_state"] = bytes(self.splitter.saveState().toBase64()).decode()
+        self.s["main_state"] = bytes(self.saveState().toBase64()).decode()
         pl = self.current_playlist()
         if pl:
             self.s["header_state"] = bytes(pl.view.horizontalHeader().saveState().toBase64()).decode()
@@ -866,6 +892,15 @@ class MainWindow(QMainWindow):
     def focus_filter(self):
         self.filter_edit.setFocus()
         self.filter_edit.selectAll()
+
+    def toggle_lyrics(self):
+        self.lyrics_dock.setVisible(not self.lyrics_dock.isVisible())
+
+    def _lyrics_visibility(self, visible):
+        self.acts["toggle_lyrics"].setChecked(visible)
+        self.lyrics_btn.setChecked(visible)
+        if visible:
+            self.lyrics.set_track(self.playing_track)
 
     def toggle_library(self):
         on = not self.left.isVisible()
@@ -928,6 +963,7 @@ class MainWindow(QMainWindow):
         self.time_label.setText(" 0:00 / 0:00 ")
         self.tech_label.setText("")
         self.out_label.setText("")
+        self.lyrics.set_track(None)
         self._update_play_icon()
 
     def next_track(self):
@@ -1022,6 +1058,8 @@ class MainWindow(QMainWindow):
                 if dur > 0:
                     self.seek.setValue(int(min(1.0, pos / dur) * 1000))
                 self.time_label.setText(f" {fmt_time(pos)} / {fmt_time(dur)} ")
+            if self.lyrics_dock.isVisible():
+                self.lyrics.update_position(pos)
 
     def _on_track_started(self, track):
         old = self.playing_track
@@ -1034,6 +1072,8 @@ class MainWindow(QMainWindow):
         del self.history[:-500]
         self._refresh_playing_marks([old, track] if old else None)
         self._show_now_playing(track)
+        if self.lyrics_dock.isVisible():
+            self.lyrics.set_track(track)
         self.seek.setEnabled(True)
         self._update_play_icon()
         self._prepare_next()
@@ -1346,23 +1386,42 @@ class MainWindow(QMainWindow):
 
     def _update_result(self, kind, info, silent):
         if kind == "downloading":
+            self.update_btn.setText(f"내려받는 중… ({info['version']})")
             self.statusBar().showMessage(f"soundwave {info['version']} 내려받는 중…", 5000)
         elif kind == "ready":
             self._pending_update = info
             self._announce_ready(force_dialog=not silent)
         elif kind == "none":
+            self.update_btn.setText("업데이트 확인")
+            self.update_btn.setToolTip(f"최신 버전 ({APP_VERSION})")
             if not silent:
                 QMessageBox.information(self, "업데이트", f"최신 버전이야 ({APP_VERSION}).")
         elif kind == "available":
+            self.update_btn.setText("업데이트 확인")
             if not silent:
                 QMessageBox.information(self, "업데이트", f"새 버전 {info['version']}이 있어. 설치판(exe)에서 자동으로 받아져.")
         elif kind == "error":
+            self.update_btn.setText("업데이트 확인")
             if not silent:
                 QMessageBox.warning(self, "업데이트", info.get("message", "실패"))
+
+    def _update_button(self):
+        if self._pending_update is not None:
+            self.apply_update_now()
+        else:
+            self.update_btn.setText("확인 중…")
+            QTimer.singleShot(8000, lambda: self.update_btn.setText("업데이트 확인") if self._pending_update is None else None)
+            self.check_updates(silent=False)
 
     def _announce_ready(self, force_dialog=False):
         info = self._pending_update
         v = info.get("version", "")
+        self.update_btn.setText(f"⬆ 업데이트 ({v})")
+        self.update_btn.setToolTip(f"soundwave {v} 준비됨 — 누르면 적용하고 다시 시작")
+        w = self.tb.widgetForAction(self.update_btn)
+        if w is not None:
+            w.setStyleSheet("QToolButton { background: palette(highlight); color: palette(highlighted-text);"
+                            " border-radius: 4px; padding: 2px 8px; font-weight: bold; }")
         self.apply_update_act.setText(f"업데이트 적용하고 다시 시작 ({v})")
         self.apply_update_act.setVisible(True)
         self.statusBar().showMessage(f"soundwave {v} 준비됨 — 종료하거나 다음에 켤 때 적용돼", 10000)

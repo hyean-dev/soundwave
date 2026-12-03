@@ -34,6 +34,7 @@ ACTIONS = [
     ("remove", "선택 항목 삭제", "Del", ""),
     ("crop", "선택 항목만 남기기", "Ctrl+Del", ""),
     ("toggle_library", "라이브러리 패널 보이기", "Ctrl+B", ""),
+    ("toggle_lyrics", "가사 창 보이기", "Ctrl+Shift+L", ""),
     ("rescan", "라이브러리 다시 스캔", "F5", ""),
     ("always_on_top", "항상 위", "Ctrl+Shift+T", ""),
     ("preferences", "환경설정", "Ctrl+P", ""),

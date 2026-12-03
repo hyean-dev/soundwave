@@ -238,7 +238,9 @@ class SettingsDialog(QDialog):
         self.notify.setChecked(self.s["notify_on_track"])
         self.autoupd = QCheckBox("자동 업데이트 (켤 때 새 버전을 받아 두고, 종료하거나 다음에 켤 때 적용)")
         self.autoupd.setChecked(self.s.get("auto_update", True))
-        for c in (self.follow, self.min_tray, self.close_tray, self.notify, self.autoupd):
+        self.lyr_online = QCheckBox("가사가 파일에 없으면 온라인(LRCLIB, lrclib.net)에서 찾기")
+        self.lyr_online.setChecked(self.s.get("lyrics_online", True))
+        for c in (self.follow, self.min_tray, self.close_tray, self.notify, self.autoupd, self.lyr_online):
             v.addWidget(c)
         v.addStretch(1)
         return w
@@ -281,6 +283,7 @@ class SettingsDialog(QDialog):
         s["close_to_tray"] = self.close_tray.isChecked()
         s["notify_on_track"] = self.notify.isChecked()
         s["auto_update"] = self.autoupd.isChecked()
+        s["lyrics_online"] = self.lyr_online.isChecked()
         self.accept()
 
 

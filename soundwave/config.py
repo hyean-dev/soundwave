@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "soundwave"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.3.0"
 GITHUB_REPO = "hyean-dev/soundwave"
 OLD_APP_NAME = "soundbox"
 
@@ -69,6 +69,9 @@ DEFAULTS = {
     "media_keys": True,
     "always_on_top": False,
     "auto_update": True,
+    "lyrics_online": True,
+    "lyrics_font_size": 12,
+    "main_state": "",
     "hotkeys_local": {},          # 비어 있는 항목은 기본값 사용
     "hotkeys_global": {},
     "hidden_columns": ["date", "bitrate"],
